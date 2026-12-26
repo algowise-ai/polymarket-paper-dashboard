@@ -1,0 +1,423 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1"/>
+<title>Polymarket Crypto Up / Down</title>
+<script src="vendor/chart.umd.min.js"></script>
+<style>
+  :root {
+    --bg: #0f1419;
+    --panel: #1a2332;
+    --border: #2a3544;
+    --text: #e7ecf3;
+    --muted: #8b9bb4;
+    --green: #3dd68c;
+    --red: #f07178;
+    --amber: #e6b450;
+    --blue: #59c2ff;
+    --accent: #7aa2f7;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    background: var(--bg); color: var(--text); line-height: 1.45;
+  }
+  header {
+    padding: 16px 20px; border-bottom: 1px solid var(--border);
+    display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between;
+    position: sticky; top: 0; background: rgba(15,20,25,0.95); backdrop-filter: blur(8px); z-index: 20;
+  }
+  h1 { font-size: 18px; margin: 0; font-weight: 600; display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+  .badge {
+    display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 600;
+    background: #243044; color: var(--amber); border: 1px solid var(--border);
+  }
+  .badge.pause { color: var(--red); }
+  .badge.archived { color: #fdba74; }
+  .badge.live { color: var(--green); }
+  .meta { color: var(--muted); font-size: 12px; }
+  .subnav { display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin-top:8px; }
+  .subnav .subnav-label { color: var(--muted); font-size: 11px; font-weight:600; margin-right:2px; }
+  .subnav a.subtab {
+    display:inline-block; padding:5px 12px; border-radius:999px; font-size:12px; font-weight:650;
+    border:1px solid var(--border); background: var(--panel); color: var(--muted); text-decoration:none;
+  }
+  .subnav a.subtab:hover { border-color: var(--blue); color: var(--blue); text-decoration:none; }
+  .subnav a.subtab.on {
+    border-color: var(--blue); color: var(--text); background: rgba(89,194,255,.12);
+  }
+  .subnav a.subtab[data-pf] { cursor: pointer; }
+  .controls { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  select, input[type="search"], button.btn {
+    background: var(--panel); color: var(--text); border: 1px solid var(--border);
+    border-radius: 8px; padding: 7px 10px; font-size: 13px;
+  }
+  button.btn { cursor: pointer; }
+  button.btn:hover { border-color: var(--blue); color: var(--blue); }
+  input[type="search"] { min-width: 180px; }
+  main { padding: 16px 20px 40px; max-width: 1400px; margin: 0 auto; }
+  .summary {
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(148px, 1fr)); gap: 10px; margin-bottom: 16px;
+  }
+  .stat {
+    background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 12px;
+  }
+  .stat .k { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
+  .stat .v { font-size: 20px; font-weight: 650; margin-top: 4px; font-variant-numeric: tabular-nums; }
+  .pos { color: var(--green); }
+  .neg { color: var(--red); }
+  table.books {
+    width: 100%; border-collapse: collapse; background: var(--panel);
+    border: 1px solid var(--border); border-radius: 10px; overflow: hidden; font-size: 13px;
+  }
+  table.books th, table.books td {
+    padding: 9px 10px; text-align: right; border-bottom: 1px solid var(--border);
+    font-variant-numeric: tabular-nums; white-space: nowrap;
+  }
+  table.books th { text-align: right; color: var(--muted); font-weight: 600; font-size: 11px;
+    text-transform: uppercase; letter-spacing: 0.03em; cursor: pointer; user-select: none; background: #152032; }
+  table.books th.name, table.books td.name { text-align: left; }
+  table.books th.pf, table.books td.pf { text-align: left; color: var(--muted); font-variant-numeric: tabular-nums; width: 3.2em; }
+  table.books th.trades, table.books td.trades { text-align: center; cursor: default; }
+  table.books tr.book-row { cursor: pointer; }
+  table.books tr.book-row:hover td { background: #1e2a3d; }
+  table.books tr.active td { background: #243044; }
+  table.books th.sort-asc::after { content: " \25B2"; font-size: 9px; }
+  table.books th.sort-desc::after { content: " \25BC"; font-size: 9px; }
+  .trades-link {
+    display: inline-flex; align-items: center; gap: 4px;
+    color: var(--blue); text-decoration: none; font-size: 12px; font-weight: 600;
+    padding: 2px 8px; border-radius: 6px; border: 1px solid transparent;
+  }
+  .trades-link:hover { border-color: var(--blue); background: rgba(89,194,255,.08); }
+  .cards {
+    display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 14px; margin-top: 18px;
+  }
+  .card {
+    background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 12px 14px;
+  }
+  .card h3 { margin: 0 0 6px; font-size: 14px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .card .row { display: flex; flex-wrap: wrap; gap: 10px 14px; font-size: 12px; color: var(--muted); margin-bottom: 8px; }
+  .card .row strong { color: var(--text); font-weight: 600; }
+  .chart-wrap { position: relative; height: 160px; }
+  .chart-wrap.large { height: 280px; margin: 10px 0 4px; }
+  .dual-wing-section {
+    margin-top: 28px; padding: 16px 16px 8px; background: var(--panel);
+    border: 1px solid var(--border); border-radius: 12px;
+  }
+  .dual-wing-section h2 { margin: 0 0 4px; font-size: 16px; font-weight: 650; }
+  .dual-wing-head { display:flex; flex-wrap:wrap; gap:8px 16px; align-items:baseline; justify-content:space-between; margin-bottom: 10px; }
+  .chart-wrap.dual-wing-combined { height: 340px; margin: 8px 0 14px; }
+  .dual-wing-grid {
+    display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; margin-top: 4px;
+  }
+  .dual-wing-mini {
+    background: #152032; border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px;
+  }
+  .dual-wing-mini h4 { margin: 0 0 4px; font-size: 12px; font-weight: 650; display:flex; justify-content:space-between; gap:8px; flex-wrap:wrap; }
+  .dual-wing-mini .row { font-size: 11px; color: var(--muted); margin-bottom: 6px; display:flex; flex-wrap:wrap; gap:8px 12px; }
+  .dual-wing-mini .chart-wrap { height: 110px; }
+  .dual-wing-foot { margin: 12px 0 4px; }
+  .memb-section { margin-top: 28px; padding-top: 18px; border-top: 1px solid var(--border); }
+  .memb-section h2 { margin: 0 0 4px; font-size: 16px; font-weight: 650; }
+  .memb-section .memb-head { display:flex; flex-wrap:wrap; gap:8px 16px; align-items:baseline; justify-content:space-between; margin-bottom: 10px; }
+  .memb-box { margin-top: 4px; }
+  .memb-box h3 { margin: 14px 0 8px; font-size: 13px; font-weight: 600; color: var(--text); }
+  .memb-box h3:first-of-type { margin-top: 0; }
+  .memb-empty { color: var(--muted); font-size: 13px; padding: 8px 0 4px; }
+  .memb-box table.books td.l, .memb-box table.books th.l { text-align: left; }
+  .chart-icon {
+    display: inline-flex; align-items: center; justify-content: center;
+    width: 28px; height: 28px; border-radius: 8px; margin-left: auto;
+    border: 1px solid var(--border); color: var(--muted); background: transparent;
+    cursor: pointer; padding: 0; flex-shrink: 0;
+    transition: color .15s, border-color .15s, background .15s;
+  }
+  .chart-icon:hover { color: var(--blue); border-color: var(--blue); background: rgba(89,194,255,.08); }
+  .chart-icon svg { width: 15px; height: 15px; display: block; }
+  footer { color: var(--muted); font-size: 11px; padding: 20px; text-align: center; }
+  .pub-link {
+    display: inline-flex; align-items: center; justify-content: center;
+    width: 28px; height: 28px; border-radius: 8px;
+    border: 1px solid var(--border); color: var(--muted); text-decoration: none;
+    transition: color .15s, border-color .15s, background .15s;
+  }
+  .pub-link:hover { color: var(--blue); border-color: var(--blue); background: rgba(59,130,246,.08); }
+  .pub-link svg { width: 14px; height: 14px; display: block; }
+  a { color: var(--blue); }
+  .hidden { display: none !important; }
+  #detailView {
+    background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 14px 16px;
+  }
+  #detailView .detail-head {
+    display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between;
+    margin-bottom: 12px;
+  }
+  #detailView h2 { margin: 0; font-size: 16px; font-weight: 650; }
+  #detailMeta { color: var(--muted); font-size: 12px; margin-bottom: 10px; }
+  .detail-filters { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 10px; }
+  table.trades {
+    width: 100%; border-collapse: collapse; font-size: 12px;
+    border: 1px solid var(--border); border-radius: 8px; overflow: hidden;
+  }
+  table.trades th, table.trades td {
+    padding: 7px 8px; text-align: left; border-bottom: 1px solid var(--border);
+    font-variant-numeric: tabular-nums; vertical-align: top;
+  }
+  table.trades th {
+    background: #152032; color: var(--muted); font-size: 10px; text-transform: uppercase;
+    letter-spacing: 0.03em; position: sticky; top: 0; z-index: 1;
+  }
+  table.trades td.num { text-align: right; white-space: nowrap; }
+  table.trades td.market { max-width: 280px; white-space: normal; word-break: break-word; }
+  .trades-scroll { max-height: min(70vh, 720px); overflow: auto; border-radius: 8px; }
+  .status-pill {
+    display: inline-block; padding: 1px 7px; border-radius: 999px; font-size: 10px; font-weight: 650;
+    border: 1px solid var(--border); text-transform: uppercase;
+  }
+  .status-pill.open { color: var(--amber); }
+  .status-pill.settled { color: var(--green); }
+  @media (max-width: 640px) {
+    table.trades td.market { max-width: 160px; }
+    .card { min-width: 0; }
+  }
+</style>
+<!-- algowise-theme-head -->
+<script>
+(function(){try{var m=localStorage.getItem("algowise-theme")||"system";
+document.documentElement.setAttribute("data-theme",m);
+var dark=window.matchMedia("(prefers-color-scheme: dark)").matches;
+var r=m==="light"?"light":m==="dark"?"dark":(dark?"dark":"light");
+document.documentElement.setAttribute("data-theme-resolved",r);
+}catch(e){}})();
+</script>
+</head>
+<body>
+<header>
+  <div>
+    <h1>Polymarket Crypto Up / Down <span class="badge">PAPER ONLY</span>
+      <a class="pub-link" href="https://algowise-ai.github.io/polymarket-paper-dashboard/" target="_blank" rel="noopener noreferrer" title="Open public dashboard" aria-label="Open public dashboard">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <circle cx="12" cy="12" r="10"/>
+      <path d="M2 12h20"/>
+      <path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/>
+    </svg>
+  </a>
+    </h1>
+    <div class="meta" style="margin-top:6px"><a href="dashboard.html">← Polymarket V1</a> · <strong>Polymarket Crypto Up / Down</strong> · <a href="dashboard_finance.html">Polymarket Finance</a> · <a href="dashboard_wallet.html">Polymarket Wallet</a> · <a href="dashboard_dual_wings.html">Polymarket Dual Wings</a> · resting LIMIT · Bidirectional Up+Down @ 80–95c · Phase-1 paper<div class="subnav"><span class="subnav-label">Crypto Up / Down</span><a class="subtab on" href="dashboard_v2.html">Ledger</a><a class="subtab" href="dashboard_v2_heatmaps.html">Heatmaps</a></div></div>
+    <div class="meta" id="genMeta">Loading…</div>
+  </div>
+  <div class="controls" id="listControls">
+    <label class="meta">Window
+      <select id="windowSel" title="Metrics + equity chart window (HKT)">
+        <option value="cal_month" selected>Last month</option>
+        <optgroup label="Days (rolling)">
+          <option value="1d">1 day</option>
+          <option value="2d">2 days</option>
+          <option value="3d">3 days</option>
+          <option value="4d">4 days</option>
+          <option value="5d">5 days</option>
+        </optgroup>
+        <optgroup label="Weeks (rolling)">
+          <option value="1w">1 week</option>
+          <option value="2w">2 weeks</option>
+          <option value="3w">3 weeks</option>
+        </optgroup>
+        <optgroup label="Months (rolling ~30d each)">
+          <option value="1m">1 month (~30d)</option>
+          <option value="2m">2 months (~60d)</option>
+          <option value="3m">3 months (~90d)</option>
+        </optgroup>
+        <option value="all">All</option>
+      </select>
+    </label>
+    <label class="meta">Sort
+      <select id="sortSel">
+        <option value="total_pnl">Profit</option>
+        <option value="equity">Equity</option>
+        <option value="window_pnl">Δ window</option>
+        <option value="realized_pnl">Realized</option>
+        <option value="max_dd">Max DD</option>
+        <option value="max_dd_pct">DD %</option>
+        <option value="wr">WR</option>
+        <option value="n_open">Open</option>
+        <option value="n_settled">Settled</option>
+        <option value="status">Status</option>
+        <option value="portfolio">Portfolio</option>
+        <option value="label">Name</option>
+      </select>
+    </label>
+    <label class="meta">Order
+      <select id="orderSel">
+        <option value="desc">Desc</option>
+        <option value="asc">Asc</option>
+      </select>
+    </label>
+    <label class="meta">View
+      <select id="viewSel">
+        <option value="live" selected>Live</option>
+        <option value="paused">Paused</option>
+        <option value="archived">Archived</option>
+        <option value="all">All</option>
+      </select>
+    </label>
+    <label class="meta wallet-only hidden">Portfolio
+      <select id="pfSel" title="Filter Wallet portfolio (syncs with tabs)">
+        <option value="all">All</option>
+        <option value="01">Portfolio 01</option>
+        <option value="02">Portfolio 02</option>
+        <option value="03">Portfolio 03</option>
+        <option value="04">Portfolio 04</option>
+        <option value="05">Portfolio 05</option>
+        <option value="06">Portfolio 06</option>
+        <option value="07">Portfolio 07</option>
+      </select>
+    </label>
+    <input type="search" id="searchBox" placeholder="Filter strategies…"/>
+    <label class="meta v2-only hidden">Coin
+      <select id="coinSel"><option value="all">All coins</option></select>
+    </label>
+    <label class="meta v2-only hidden">Mkt window
+      <select id="mktWinSel"><option value="all">All windows</option></select>
+    </label>
+    <label class="meta v2-only hidden">Limit ¢
+      <select id="limitSel"><option value="all">All prices</option></select>
+    </label>
+    <label class="meta dw-only hidden">Type
+      <select id="dwTypeSel" title="Normal = Over@low+Under@high; Reverse = Under@low+Over@high">
+        <option value="all">All</option>
+        <option value="Normal">Normal</option>
+        <option value="Reverse">Reverse</option>
+      </select>
+    </label>
+    <label class="meta dw-only hidden">Strategy
+      <select id="dwStratSel" title="Filter by B-1 / B-2 / B-3 book">
+        <option value="all">All</option>
+        <option value="B-1">B-1</option>
+        <option value="B-2">B-2</option>
+        <option value="B-3">B-3</option>
+      </select>
+    </label>
+  </div>
+</header>
+<main>
+  <div id="listView">
+    <div class="summary" id="summary"></div>
+    <div style="overflow-x:auto">
+      <table class="books" id="booksTable">
+        <thead>
+          <tr>
+            <th class="pf" data-sort="portfolio">Portfolio</th>
+            <th class="name" data-sort="label">Account</th>
+            <th data-sort="equity">Equity</th>
+            <th data-sort="total_pnl">Profit</th>
+            <th data-sort="window_pnl">Δ window</th>
+            <th data-sort="realized_pnl">Realized</th>
+            <th data-sort="max_dd">Max DD</th>
+            <th data-sort="max_dd_pct">DD %</th>
+            <th data-sort="wr">WR</th>
+            <th data-sort="n_open">Open</th>
+            <th data-sort="n_settled">Settled</th>
+            <th data-sort="status">Status</th>
+            <th class="trades">Trades</th>
+          </tr>
+        </thead>
+        <tbody id="booksBody"></tbody>
+      </table>
+    </div>
+    <div class="cards" id="cards"></div>
+    <section id="dualWingSection" class="dual-wing-section hidden" aria-label="Polymarket Dual Wings dual-wing equity curves">
+      <div class="dual-wing-head">
+        <h2>Polymarket Dual Wings · dual-wing equity curves</h2>
+        <div class="meta" id="dualWingMeta"></div>
+      </div>
+      <div class="chart-wrap dual-wing-combined" id="dualWingCombinedWrap" title="All dual-wing books (selected window, HKT)">
+        <canvas id="dualWingCombinedChart"></canvas>
+      </div>
+      <div class="dual-wing-grid" id="dualWingGrid"></div>
+      <p class="meta dual-wing-foot">PAPER · <code>live_paper_equity_dual_wing_*</code> · follows Window filter · static snapshot also at <a href="dual_wing_all_equity_curves_latest.png" target="_blank" rel="noopener">dual_wing_all_equity_curves_latest.png</a></p>
+        </section>
+    <section id="membSection" class="memb-section wallet-only hidden" aria-label="Wallet membership log">
+      <div class="memb-head">
+        <h2>Membership log <span class="meta">· P01–P07 · Join + Exit in one list · holding-period paper PnL</span></h2>
+        <div class="meta" id="membMeta"></div>
+      </div>
+      <div class="memb-box" id="membBox"></div>
+    </section>
+  </div>
+  <div id="detailView" class="hidden">
+
+    <div class="detail-head">
+      <div>
+        <button type="button" class="btn" id="backBtn" aria-label="Back to list">← Back</button>
+        <h2 id="detailTitle" style="display:inline; margin-left:10px"></h2>
+        <span id="detailStatus"></span>
+      </div>
+      <div class="meta" id="detailCounts"></div>
+    </div>
+    <div id="detailMeta"></div>
+    <div class="detail-filters">
+      <label class="meta">Period
+        <select id="tradePeriodSel" title="Filter by entry or settled time (HKT)">
+          <option value="cal_month" selected>Last month</option>
+          <optgroup label="Days (rolling)">
+            <option value="1d">1 day</option>
+            <option value="2d">2 days</option>
+            <option value="3d">3 days</option>
+            <option value="4d">4 days</option>
+            <option value="5d">5 days</option>
+          </optgroup>
+          <optgroup label="Weeks (rolling)">
+            <option value="1w">1 week</option>
+            <option value="2w">2 weeks</option>
+            <option value="3w">3 weeks</option>
+          </optgroup>
+          <optgroup label="Months (rolling ~30d each)">
+            <option value="1m">1 month (~30d)</option>
+            <option value="2m">2 months (~60d)</option>
+            <option value="3m">3 months (~90d)</option>
+          </optgroup>
+          <option value="all">All</option>
+        </select>
+      </label>
+      <label class="meta">Status
+        <select id="tradeStatusSel">
+          <option value="all">All</option>
+          <option value="open">Open</option>
+          <option value="settled">Settled</option>
+        </select>
+      </label>
+      <input type="search" id="tradeSearch" placeholder="Filter market / outcome…"/>
+    </div>
+    <div class="chart-wrap large" id="detailChartWrap" title="Equity curve for selected Period (HKT)">
+      <canvas id="detailChart"></canvas>
+    </div>
+    <div class="meta" id="detailChartMeta" style="margin:6px 0 10px"></div>
+    <div class="trades-scroll">
+      <table class="trades" id="tradesTable">
+        <thead>
+          <tr>
+            <th>Opened (HKT)</th>
+            <th>Market</th>
+            <th>Outcome / side</th>
+            <th class="num">Entry ¢</th>
+            <th class="num">Shares</th>
+            <th class="num">Stake $</th>
+            <th>Status</th>
+            <th class="num">PnL $</th>
+            <th class="num">PnL ¢/sh</th>
+            <th class="num">RRR</th>
+            <th>Exit / settled</th>
+          </tr>
+        </thead>
+        <tbody id="tradesBody"></tbody>
+      </table>
+    </div>
+  </div>
+</main>
+<footer>
+  Local file · Phase 1 paper · Click strategy / Trades / chart list-icon for ledger + equity chart · Dual-wing curves on Polymarket Dual Wings · Window/Period: Last month (this HKT calendar month, default) / 1–5d / 1–3w / 1–3m rolling / All · Refresh: <code>bin/dashboard_refresh.sh</code>
+</footer>
+<script>
+const DA
